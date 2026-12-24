@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Угадай слово с ИИ</title>
+<meta name="claude:search" content="Игра-чат на русском: ИИ загадывает слово, игрок задаёт вопросы и пытается угадать. Похоже на игру «Данетки».">
+<style>
+:root{box-sizing:border-box;--bg:#eef1fb;--fg:#161a33;--card:#fff;--ac:#3d46d8;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10132a;--fg:#e8eaff;--card:#1c2042;--ac:#6972f0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10132a;--fg:#e8eaff;--card:#1c2042;--ac:#6972f0;color-scheme:dark}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;height:100%;margin:auto;display:flex;flex-direction:column;padding:12px;gap:10px}
+h1{font-size:22px;margin:0}
+#log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#log p{margin:0;padding:10px 14px;border-radius:16px;background:var(--card);max-width:85%;white-space:pre-wrap}
+#log p.me{align-self:flex-end;background:var(--ac);color:#fff}
+form,nav{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:0;padding:12px;border-radius:12px;border:2px solid var(--ac);background:var(--card);color:var(--fg);font:inherit}
+button{padding:10px 14px;border:0;border-radius:12px;background:var(--ac);color:#fff;font:inherit}
+button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<main>
+<h1>Угадай слово с ИИ</h1>
+<nav><button data-t="животные">Животные</button><button data-t="еда">Еда</button><button data-t="предметы">Предметы</button></nav>
+<div id="log" aria-live="polite"></div>
+<form><input aria-label="Вопрос или ответ" placeholder="Спроси или назови слово"><button>Отправить</button></form>
+</main>
+<script>
+const W={"животные":["верблюд","пингвин","жираф","лошадь","медведь"],"еда":["яблоко","пельмени","арбуз","молоко","хлеб"],"предметы":["зонт","компас","чайник","ножницы","фонарь"]};
+const log=document.getElementById("log"),inp=document.querySelector("input"),send=document.querySelector("form button"),tabs=document.querySelectorAll("nav button");
+let word="",hist=[],n=0,busy=false,ai=null;
+function say(t,me){const p=document.createElement("p");p.textContent=t;if(me)p.className="me";log.append(p);log.scrollTop=log.scrollHeight;return p}
+const ready=(async()=>{try{ai=window.claude?await window.claude.use("sample"):null}catch(e){ai=null}})();
+function start(t){if(busy)return;const a=W[t];word=a[Math.random()*a.length|0];hist=[];n=0;log.textContent="";say("Я загадал слово. Тема: "+t+". Задавай вопросы или угадывай!")}
+tabs.forEach(b=>b.onclick=()=>start(b.dataset.t));
+document.querySelector("form").onsubmit=async e=>{
+e.preventDefault();const q=inp.value.trim();if(!q||busy)return;
+if(!word){say("Сначала выбери тему новой игры.");return}
+inp.value="";say(q,true);n++;
+if(q.toLowerCase().replace(/ё/g,"е").split(/[^а-я]+/).includes(word)){say("Верно! Это «"+word+"». Ходов: "+n+". Выбери тему, чтобы сыграть ещё.");word="";return}
+busy=true;send.disabled=true;const p=say("Думаю…");
+await ready;
+try{
+if(!ai)throw 0;
+const msg={role:"user",content:q};
+const rules="Ты ведущий игры «угадай слово». Загадано: «"+word+"». Отвечай по-русски одним-двумя короткими предложениями, честно, не называя это слово и его однокоренные. Если просят подсказку, дай лёгкую.";
+const r=await ai([{role:"user",content:rules},{role:"assistant",content:"Понял."},...hist,msg],{cache:false,onText:x=>p.textContent=x.text});
+p.textContent=r.text;hist.push(msg,{role:"assistant",content:r.text});
+}catch(x){p.textContent="ИИ сейчас недоступен. Подсказка: букв "+word.length+", первая — «"+word[0]+"»."}
+busy=false;send.disabled=false};
+say("Привет! Выбери тему, и я загадаю слово.");
+</script>
+</body>
+</html>
